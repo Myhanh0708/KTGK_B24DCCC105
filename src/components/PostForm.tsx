@@ -1,68 +1,172 @@
-import { useState, useEffect } from 'react'
-import { useParams, useNavigate } from 'react-router-dom'
-import { Post } from '../types/Post'
+// src/components/PostForm.tsx
+import React, { useState, useEffect } from 'react';
+import { useNavigate, useParams } from 'react-router-dom';
+import { Post } from '../types/Post';
 
-interface Props {
-  posts?: Post[]
-  onSubmit: (post: Post) => void
+// FIX: Định nghĩa Props Interface để chấp nhận type, posts, và setPosts
+interface PostFormProps {
+  type: 'create' | 'edit'; 
+  posts: Post[];
+  setPosts: React.Dispatch<React.SetStateAction<Post[]>>;
 }
 
-export default function PostForm({ posts, onSubmit }: Props) {
-  const { id } = useParams()
-  const navigate = useNavigate()
-  const editing = id && posts
+const PostForm: React.FC<PostFormProps> = ({ type, posts, setPosts }) => {
+  const navigate = useNavigate();
+  const { id } = useParams<{ id: string }>();
+  const isEdit = type === 'edit';
 
-  const [form, setForm] = useState<Post>({
-    id: 0,
+  const initialPostState: Post = {
+    id: '',
     title: '',
     author: '',
-    thumbnail: '',
+    thumbnailUrl: '',
     content: '',
-    category: 'Khác',
-    date: '',
-  })
+    category: '',
+    publishedDate: new Date().toISOString().split('T')[0],
+  };
+
+  const [formData, setFormData] = useState<Post>(initialPostState);
+  const [errorMessage, setErrorMessage] = useState<string>('');
 
   useEffect(() => {
-    if (editing) {
-      const found = posts!.find((p) => p.id === Number(id))
-      if (found) setForm(found)
+    if (isEdit && id) {
+      const postToEdit = posts.find(p => p.id === id);
+      if (postToEdit) {
+        setFormData(postToEdit);
+      } else {
+        // Xử lý trường hợp không tìm thấy bài viết để sửa
+        navigate('/404'); 
+      }
+    } else if (type === 'create') {
+      // Đảm bảo form sạch khi tạo mới
+      setFormData(initialPostState);
     }
-  }, [id])
+  }, [isEdit, id, posts, navigate, type]);
 
   const handleChange = (e: React.ChangeEvent<HTMLInputElement | HTMLTextAreaElement | HTMLSelectElement>) => {
-    setForm({ ...form, [e.target.name]: e.target.value })
-  }
+    const { name, value } = e.target;
+    setFormData(prev => ({
+      ...prev,
+      [name]: value,
+    }));
+  };
+
+  const generateUniqueId = (): string => {
+    return 'p' + (Math.random() * 1000000000).toFixed(0);
+  };
 
   const handleSubmit = (e: React.FormEvent) => {
-    e.preventDefault()
+    e.preventDefault();
+    setErrorMessage('');
+    
+    if (!formData.title || !formData.content || !formData.author || !formData.category) {
+      setErrorMessage('Vui lòng điền đầy đủ các trường bắt buộc.');
+      return;
+    }
 
-    if (form.title.length < 10) return alert('Tiêu đề ít nhất 10 ký tự')
-    if (form.author.length < 3) return alert('Tác giả ít nhất 3 ký tự')
-    if (form.content.length < 50) return alert('Nội dung ít nhất 50 ký tự')
+    if (isEdit) {
+      // Cập nhật bài viết
+      setPosts(prevPosts => 
+        prevPosts.map(p => (p.id === id ? formData : p))
+      );
+      navigate(`/posts/${id}`);
+    } else {
+      // Tạo bài viết mới
+      const newPost: Post = {
+        ...formData,
+        id: generateUniqueId(),
+        publishedDate: new Date().toISOString().split('T')[0],
+      };
+      setPosts(prevPosts => [newPost, ...prevPosts]);
+      navigate(`/posts/${newPost.id}`);
+    }
+  };
 
-    onSubmit(form)
-  }
+  const titleText = isEdit ? 'Chỉnh sửa Bài viết' : 'Tạo Bài viết Mới';
+  const submitButtonText = isEdit ? 'Lưu Thay đổi' : 'Đăng Bài viết';
 
   return (
-    <div className="form">
-      <h2>{editing ? 'Chỉnh sửa bài viết' : 'Tạo bài viết mới'}</h2>
-      <form onSubmit={handleSubmit}>
-        <input name="title" placeholder="Tiêu đề" value={form.title} onChange={handleChange} />
-        <input name="author" placeholder="Tác giả" value={form.author} onChange={handleChange} />
-        <input name="thumbnail" placeholder="URL ảnh thumbnail" value={form.thumbnail} onChange={handleChange} />
-        <textarea name="content" placeholder="Nội dung" rows={10} value={form.content} onChange={handleChange} />
-        <select name="category" value={form.category} onChange={handleChange}>
-          <option>Công nghệ</option>
-          <option>Du lịch</option>
-          <option>Ẩm thực</option>
-          <option>Đời sống</option>
-          <option>Khác</option>
-        </select>
-        <div className="actions">
-          <button type="submit">{editing ? 'Cập nhật' : 'Đăng bài'}</button>
-          <button type="button" onClick={() => navigate(editing ? `/posts/${id}` : '/')}>Hủy</button>
+    <div className="post-form-container">
+      <h1 className="form-title">{titleText}</h1>
+      <form onSubmit={handleSubmit} className="post-form">
+        
+        {errorMessage && <p className="error-message">{errorMessage}</p>}
+        
+        <div className="form-group">
+          <label htmlFor="title">Tiêu đề *</label>
+          <input 
+            type="text" 
+            id="title"
+            name="title"
+            value={formData.title} 
+            onChange={handleChange} 
+            required 
+          />
+        </div>
+
+        <div className="form-group">
+          <label htmlFor="author">Tác giả *</label>
+          <input 
+            type="text" 
+            id="author"
+            name="author"
+            value={formData.author} 
+            onChange={handleChange} 
+            required 
+          />
+        </div>
+
+        <div className="form-group">
+          <label htmlFor="category">Thể loại *</label>
+          <select 
+            id="category"
+            name="category"
+            value={formData.category} 
+            onChange={handleChange} 
+            required
+          >
+            <option value="">-- Chọn Thể loại --</option>
+            <option value="Công nghệ">Công nghệ</option>
+            <option value="Ẩm thực">Ẩm thực</option>
+            <option value="Thiết kế Web">Thiết kế Web</option>
+            <option value="Du lịch">Du lịch</option>
+          </select>
+        </div>
+
+        <div className="form-group">
+          <label htmlFor="thumbnailUrl">URL Ảnh Thumbnail</label>
+          <input 
+            type="text" 
+            id="thumbnailUrl"
+            name="thumbnailUrl"
+            value={formData.thumbnailUrl} 
+            onChange={handleChange} 
+          />
+        </div>
+
+        <div className="form-group">
+          <label htmlFor="content">Nội dung *</label>
+          <textarea 
+            id="content"
+            name="content"
+            value={formData.content} 
+            onChange={handleChange} 
+            rows={10} 
+            required
+          ></textarea>
+        </div>
+
+        <div className="form-actions">
+          <button type="submit" className="button button-primary">
+            {submitButtonText}
+          </button>
+          <button type="button" className="button button-secondary" onClick={() => navigate(-1)}>
+            Hủy
+          </button>
         </div>
       </form>
     </div>
-  )
-}
+  );
+};
+
+export default PostForm;
